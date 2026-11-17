@@ -1,7 +1,6 @@
 from flask import Flask, render_template, request, redirect, url_for, session
 from database.db import get_db, init_db, seed_db
 from werkzeug.security import generate_password_hash, check_password_hash
-from datetime import datetime
 import sqlite3
 import re
 
@@ -12,15 +11,6 @@ app.config['SECRET_KEY'] = 'spendly-dev-secret-key-change-in-production'
 with app.app_context():
     init_db()
     seed_db()
-
-
-# ------------------------------------------------------------------ #
-# Helper Functions                                                    #
-# ------------------------------------------------------------------ #
-
-def format_inr(amount):
-    """Format amount as Indian Rupees with comma separators."""
-    return f"₹{amount:,.2f}"
 
 
 # ------------------------------------------------------------------ #
@@ -170,148 +160,52 @@ def logout():
     return redirect(url_for("landing"))
 
 
-@app.route("/profile", methods=["GET", "POST"])
+@app.route("/profile")
 def profile():
-    """Display and handle user profile updates with expense overview."""
-    # Auth gate: redirect unauthenticated users to login
+    """Display profile page with hardcoded data."""
+    # Auth guard: redirect to login if not authenticated
     if not session.get('user_id'):
-        return redirect(url_for("login"))
+        return redirect(url_for('login'))
 
-    user_id = session['user_id']
+    # Hardcoded user info (simulating logged-in user)
+    user = {
+        "name": "Demo User",
+        "email": "demo@spendly.com",
+        "initials": "DU",
+        "member_since": "November 2026"
+    }
 
-    if request.method == "POST":
-        # Extract and clean form data
-        name = request.form.get("name", "").strip()
-        email = request.form.get("email", "").strip()
+    # Hardcoded summary stats
+    stats = {
+        "total_spent": "₹18,240",
+        "transaction_count": 34,
+        "top_category": "Food"
+    }
 
-        error = None
+    # Hardcoded recent transactions (5 rows)
+    transactions = [
+        {"date": "Nov 15", "description": "Grocery shopping", "category": "Food", "amount": "₹450"},
+        {"date": "Nov 14", "description": "Uber ride to office", "category": "Transport", "amount": "₹280"},
+        {"date": "Nov 13", "description": "Monthly electricity bill", "category": "Bills", "amount": "₹1,500"},
+        {"date": "Nov 12", "description": "Gym membership renewal", "category": "Health", "amount": "₹200"},
+        {"date": "Nov 11", "description": "Movie tickets + popcorn", "category": "Entertainment", "amount": "₹600"},
+    ]
 
-        # Validation
-        if not name:
-            error = "Name is required."
-        elif len(name) > 100:
-            error = "Name must be 100 characters or less."
-        elif not email:
-            error = "Email is required."
-        elif not re.match(r'^[^\s@]+@[^\s@]+\.[^\s@]+$', email):
-            error = "Invalid email format."
+    # Hardcoded category breakdown
+    categories = [
+        {"name": "Food", "amount": "₹6,500", "percentage": 36},
+        {"name": "Transport", "amount": "₹3,200", "percentage": 18},
+        {"name": "Bills", "amount": "₹4,800", "percentage": 26},
+        {"name": "Entertainment", "amount": "₹2,100", "percentage": 12},
+        {"name": "Shopping", "amount": "₹1,640", "percentage": 9},
+    ]
 
-        # Check email uniqueness (excluding current user)
-        if not error:
-            try:
-                db = get_db()
-                cursor = db.cursor()
-                cursor.execute(
-                    "SELECT id FROM users WHERE email = ? AND id != ?",
-                    (email, user_id)
-                )
-                if cursor.fetchone():
-                    error = "Email is already in use."
-                db.close()
-            except sqlite3.Error as e:
-                error = "Database error. Please try again."
-
-        # Update database if no errors
-        if not error:
-            try:
-                db = get_db()
-                cursor = db.cursor()
-                cursor.execute(
-                    "UPDATE users SET name = ?, email = ? WHERE id = ?",
-                    (name, email, user_id)
-                )
-                db.commit()
-                db.close()
-                # After successful update, redirect to profile to show updated data
-                return redirect(url_for("profile"))
-            except sqlite3.IntegrityError:
-                error = "Email is already in use."
-            except sqlite3.Error as e:
-                error = "Database error. Please try again."
-
-        # Re-render form with error
-        return render_template("profile.html", error=error, name=name, email=email)
-
-    # GET request: fetch user data and display profile with expense overview
-    try:
-        db = get_db()
-        cursor = db.cursor()
-
-        # Fetch user profile
-        cursor.execute(
-            "SELECT id, name, email, created_at FROM users WHERE id = ?",
-            (user_id,)
-        )
-        user = cursor.fetchone()
-
-        if not user:
-            # User deleted while session active (edge case)
-            session.clear()
-            db.close()
-            return redirect(url_for("login"))
-
-        # Fetch expense totals
-        cursor.execute(
-            "SELECT COALESCE(SUM(amount), 0) as total, COUNT(*) as count FROM expenses WHERE user_id = ?",
-            (user_id,)
-        )
-        expense_totals = cursor.fetchone()
-
-        # Fetch category breakdown (sorted by amount DESC)
-        cursor.execute(
-            "SELECT category, COALESCE(SUM(amount), 0) as total, COUNT(*) as count FROM expenses WHERE user_id = ? GROUP BY category ORDER BY total DESC",
-            (user_id,)
-        )
-        category_breakdown = cursor.fetchall()
-
-        # Fetch recent transactions (last 5, sorted by date DESC)
-        cursor.execute(
-            "SELECT id, date, category, description, amount FROM expenses WHERE user_id = ? ORDER BY date DESC LIMIT 5",
-            (user_id,)
-        )
-        recent_transactions = cursor.fetchall()
-
-        db.close()
-
-        # Parse created_at (format: YYYY-MM-DD HH:MM:SS) into readable date
-        created_date = user['created_at'].split(' ')[0]  # Extract YYYY-MM-DD
-        parsed_date = datetime.strptime(created_date, "%Y-%m-%d")
-        formatted_date = parsed_date.strftime("%B %d, %Y")
-
-        # Format amounts for display
-        total_spent_formatted = format_inr(expense_totals['total'])
-
-        # Format category breakdown amounts (convert Row objects to dicts for modification)
-        formatted_categories = []
-        for category in category_breakdown:
-            cat_dict = dict(category)
-            cat_dict['total_formatted'] = format_inr(cat_dict['total'])
-            formatted_categories.append(cat_dict)
-        category_breakdown = formatted_categories
-
-        # Format recent transaction amounts and dates
-        formatted_transactions = []
-        for transaction in recent_transactions:
-            trans_dict = dict(transaction)
-            trans_dict['amount_formatted'] = format_inr(trans_dict['amount'])
-            trans_date = datetime.strptime(trans_dict['date'], "%Y-%m-%d")
-            trans_dict['date_formatted'] = trans_date.strftime("%b %d, %Y")
-            formatted_transactions.append(trans_dict)
-        recent_transactions = formatted_transactions
-
-        return render_template(
-            "profile.html",
-            user=user,
-            formatted_date=formatted_date,
-            expense_totals=expense_totals,
-            category_breakdown=category_breakdown,
-            recent_transactions=recent_transactions,
-            total_spent_formatted=total_spent_formatted
-        )
-
-    except sqlite3.Error as e:
-        session.clear()
-        return redirect(url_for("login"))
+    return render_template("profile.html",
+        user=user,
+        stats=stats,
+        transactions=transactions,
+        categories=categories
+    )
 
 
 @app.route("/expenses/add")
