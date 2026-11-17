@@ -24,9 +24,9 @@ class TestLogin:
                 "password": "demo123",
             }
         )
-        # Should redirect to landing page on success
+        # Should redirect to profile page on success
         assert response.status_code == 302
-        assert response.location.endswith("/")
+        assert response.location.endswith("/profile")
 
         # Verify session contains user_id
         with client.session_transaction() as sess:

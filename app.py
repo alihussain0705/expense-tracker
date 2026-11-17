@@ -130,7 +130,7 @@ def login():
         # Create session on success
         if not error:
             session['user_id'] = user[0]
-            return redirect(url_for("landing"))
+            return redirect(url_for("profile"))
 
         # Re-render form with error message
         return render_template("login.html", error=error)
