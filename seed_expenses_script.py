@@ -4,10 +4,10 @@ import sys
 from datetime import datetime, timedelta
 from database.db import get_db
 
-# Parse arguments
-user_id = 2
-count = 5
-months = 3
+# Parse arguments: python seed_expenses_script.py <user_id> <count> <months>
+user_id = int(sys.argv[1]) if len(sys.argv) > 1 else 2
+count = int(sys.argv[2]) if len(sys.argv) > 2 else 5
+months = int(sys.argv[3]) if len(sys.argv) > 3 else 3
 
 # Step 2: Verify user exists
 db = get_db()
@@ -95,21 +95,21 @@ try:
     inserted_records = cursor.fetchall()
 
     # Step 4: Confirm
-    print(f"✅ Successfully inserted {count} expenses for user {user_id}")
+    print(f"Successfully inserted {count} expenses for user {user_id}")
 
     # Date range
     dates = [exp[3] for exp in expenses]
     min_date = min(dates)
     max_date = max(dates)
-    print(f"📅 Date range: {min_date} to {max_date}")
+    print(f"Date range: {min_date} to {max_date}")
 
-    print("\n📊 Sample of inserted records:")
+    print("\nSample of inserted records:")
     for rec in inserted_records:
-        print(f"   ID: {rec[0]}, Amount: ₹{rec[1]:.2f}, Category: {rec[2]}, Date: {rec[3]}, Description: {rec[4]}")
+        print(f"   ID: {rec[0]}, Amount: INR {rec[1]:.2f}, Category: {rec[2]}, Date: {rec[3]}, Description: {rec[4]}")
 
 except sqlite3.Error as e:
     db.rollback()
-    print(f"❌ Database error: {e}")
+    print(f"Database error: {e}")
     sys.exit(1)
 finally:
     db.close()

@@ -1,5 +1,11 @@
 from flask import Flask, render_template, request, redirect, url_for, session
 from database.db import get_db, init_db, seed_db
+from database.queries import (
+    get_user_by_id,
+    get_summary_stats,
+    get_recent_transactions,
+    get_category_breakdown,
+)
 from werkzeug.security import generate_password_hash, check_password_hash
 import sqlite3
 import re
@@ -162,44 +168,32 @@ def logout():
 
 @app.route("/profile")
 def profile():
-    """Display profile page with hardcoded data."""
+    """Display profile page with live data for the logged-in user."""
     # Auth guard: redirect to login if not authenticated
     if not session.get('user_id'):
         return redirect(url_for('login'))
 
-    # Hardcoded user info (simulating logged-in user)
-    user = {
-        "name": "Demo User",
-        "email": "demo@spendly.com",
-        "initials": "DU",
-        "member_since": "November 2026"
-    }
+    user_id = session['user_id']
 
-    # Hardcoded summary stats
-    stats = {
-        "total_spent": "₹18,240",
-        "transaction_count": 34,
-        "top_category": "Food"
-    }
+    # === SECTION A: USER INFO (integrator) ===
+    user = get_user_by_id(user_id)
+    if user is None:
+        session.clear()
+        return redirect(url_for('login'))
 
-    # Hardcoded recent transactions (5 rows)
-    transactions = [
-        {"date": "Nov 15", "description": "Grocery shopping", "category": "Food", "amount": "₹450"},
-        {"date": "Nov 14", "description": "Uber ride to office", "category": "Transport", "amount": "₹280"},
-        {"date": "Nov 13", "description": "Monthly electricity bill", "category": "Bills", "amount": "₹1,500"},
-        {"date": "Nov 12", "description": "Gym membership renewal", "category": "Health", "amount": "₹200"},
-        {"date": "Nov 11", "description": "Movie tickets + popcorn", "category": "Entertainment", "amount": "₹600"},
-    ]
+    parts = user["name"].split()
+    user["initials"] = "".join(word[0] for word in parts[:2]).upper()
 
-    # Hardcoded category breakdown
-    categories = [
-        {"name": "Food", "amount": "₹6,500", "percentage": 36},
-        {"name": "Transport", "amount": "₹3,200", "percentage": 18},
-        {"name": "Bills", "amount": "₹4,800", "percentage": 26},
-        {"name": "Entertainment", "amount": "₹2,100", "percentage": 12},
-        {"name": "Shopping", "amount": "₹1,640", "percentage": 9},
-    ]
+    # === SECTION B: SUMMARY STATS (subagent 2) ===
+    stats = get_summary_stats(user_id)
 
+    # === SECTION C: TRANSACTION HISTORY (subagent 1) ===
+    transactions = get_recent_transactions(user_id)
+
+    # === SECTION D: CATEGORY BREAKDOWN (subagent 3) ===
+    categories = get_category_breakdown(user_id)
+
+    # === SECTION E: RENDER CONTEXT (integrator) ===
     return render_template("profile.html",
         user=user,
         stats=stats,
